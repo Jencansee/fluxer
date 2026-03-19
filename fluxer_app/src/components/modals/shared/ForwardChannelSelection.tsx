@@ -22,17 +22,11 @@ import ChannelStore from '@app/stores/ChannelStore';
 import GuildStore from '@app/stores/GuildStore';
 import SelectedChannelStore from '@app/stores/SelectedChannelStore';
 import * as ChannelUtils from '@app/utils/ChannelUtils';
-import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {ChannelTypes, TEXT_BASED_CHANNEL_TYPES} from '@fluxer/constants/src/ChannelConstants';
 import {useLingui} from '@lingui/react/macro';
 import {useCallback, useMemo, useState} from 'react';
 
 type TFn = (literals: TemplateStringsArray, ...placeholders: Array<unknown>) => string;
-
-const FORWARDABLE_CHANNEL_TYPES = new Set<number>(
-	Object.values(ChannelTypes)
-		.filter((value) => typeof value === 'number' && value !== ChannelTypes.GUILD_CATEGORY)
-		.map((value) => Number(value)),
-);
 
 export const getForwardChannelDisplayName = (channel: ChannelRecord, t?: TFn): string => {
 	if (
@@ -80,15 +74,17 @@ export const useForwardChannelSelection = ({
 	const [selectedChannelIds, setSelectedChannelIds] = useState<Set<string>>(new Set());
 
 	const allChannels = useMemo(() => {
-		const channels = ChannelStore.allChannels.filter((channel) => FORWARDABLE_CHANNEL_TYPES.has(channel.type));
+		const forwardableChannels = ChannelStore.allChannels.filter(
+			({id, type}) => id === excludedChannelId || TEXT_BASED_CHANNEL_TYPES.has(type),
+		);
 
-		return channels.sort((a, b) => {
-			const aIsSource = a.id === excludedChannelId;
-			const bIsSource = b.id === excludedChannelId;
+		return forwardableChannels.sort((a, b) => {
+			// keep personal notes on top
+			const aIsNotes = a.type === ChannelTypes.DM_PERSONAL_NOTES;
+			const bIsNotes = b.type === ChannelTypes.DM_PERSONAL_NOTES;
 
-			if (aIsSource && bIsSource) return 0;
-			if (aIsSource) return 1;
-			if (bIsSource) return -1;
+			if (aIsNotes) return -1;
+			if (bIsNotes) return 1;
 
 			const aIndex = recentChannelIds.indexOf(a.id);
 			const bIndex = recentChannelIds.indexOf(b.id);
